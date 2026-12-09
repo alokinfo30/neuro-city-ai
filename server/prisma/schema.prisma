@@ -1,0 +1,155 @@
+// Prisma schema for Neuro City AI (Phase 1: SQLite for zero-config local development).
+// To migrate to PostgreSQL later, change `provider` to "postgresql" and update `DATABASE_URL`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Player {
+  id            String            @id
+  name          String
+  role          String            @default("Newcomer")
+  credits       Int               @default(250)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  conversations Conversation[]
+  memories      NpcMemory[]
+  relationships NpcRelationship[]
+  moods         NpcMood[]
+  events        PlayerEvent[]
+
+  @@map("players")
+}
+
+model Npc {
+  id               String            @id
+  name             String
+  age              Int
+  role             String
+  locationId       String            @map("location_id")
+  locationName     String            @map("location_name")
+  accentColor      String            @map("accent_color")
+  personality      String
+  background       String
+  behaviorRules    String            @map("behavior_rules")
+  systemPrompt     String            @map("system_prompt")
+  defaultMood      String            @default("neutral") @map("default_mood")
+  defaultTrust     Int               @default(25) @map("default_trust")
+  starterGreeting  String            @map("starter_greeting")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  conversations    Conversation[]
+  memories         NpcMemory[]
+  relationships    NpcRelationship[]
+  moods            NpcMood[]
+  events           PlayerEvent[]
+  missions         Mission[]
+
+  @@map("npcs")
+}
+
+model Conversation {
+  id                String    @id @default(cuid())
+  playerId          String    @map("player_id")
+  npcId             String    @map("npc_id")
+  lastInteractionId String?   @map("last_interaction_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  player            Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  npc               Npc       @relation(fields: [npcId], references: [id], onDelete: Cascade)
+  messages          Message[]
+
+  @@unique([playerId, npcId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String       @map("conversation_id")
+  sender         String       // "player" | "npc"
+  content        String
+  moodAtTime     String?      @map("mood_at_time")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model NpcMemory {
+  id         String   @id @default(cuid())
+  playerId   String   @map("player_id")
+  npcId      String   @map("npc_id")
+  memoryType String   @map("memory_type") // "conversation" | "episodic" | "relationship"
+  content    String
+  importance Int      @default(5)
+  createdAt  DateTime @default(now()) @map("created_at")
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  npc        Npc      @relation(fields: [npcId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, npcId, importance])
+  @@map("npc_memories")
+}
+
+model NpcRelationship {
+  id               String   @id @default(cuid())
+  playerId         String   @map("player_id")
+  npcId            String   @map("npc_id")
+  trust            Int      @default(25) // 0-100
+  relationshipTier String   @default("stranger") @map("relationship_tier") // "stranger" | "acquaintance" | "friend"
+  interactions     Int      @default(0)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  player           Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  npc              Npc      @relation(fields: [npcId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, npcId])
+  @@map("npc_relationships")
+}
+
+model NpcMood {
+  id        String   @id @default(cuid())
+  playerId  String   @map("player_id")
+  npcId     String   @map("npc_id")
+  mood      String   @default("neutral") // "happy" | "neutral" | "suspicious" | "angry" | "sad"
+  reason    String?
+  updatedAt DateTime @updatedAt @map("updated_at")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  npc       Npc      @relation(fields: [npcId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, npcId])
+  @@map("npc_moods")
+}
+
+model PlayerEvent {
+  id          String   @id @default(cuid())
+  playerId    String   @map("player_id")
+  npcId       String?  @map("npc_id")
+  actionType  String   @map("action_type")
+  description String
+  trustDelta  Int      @default(0) @map("trust_delta")
+  createdAt   DateTime @default(now()) @map("created_at")
+  player      Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  npc         Npc?     @relation(fields: [npcId], references: [id], onDelete: SetNull)
+
+  @@index([playerId, createdAt])
+  @@map("player_events")
+}
+
+model Mission {
+  id          String   @id @default(cuid())
+  npcId       String   @map("npc_id")
+  title       String
+  description String
+  minTrust    Int      @default(0) @map("min_trust")
+  rewardTrust Int      @default(10) @map("reward_trust")
+  status      String   @default("available") // "locked" | "available" | "completed"
+  createdAt   DateTime @default(now()) @map("created_at")
+  npc         Npc      @relation(fields: [npcId], references: [id], onDelete: Cascade)
+
+  @@map("missions")
+}
